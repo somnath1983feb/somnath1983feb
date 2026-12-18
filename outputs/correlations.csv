@@ -1,0 +1,5 @@
+metric,items,distance_km,riders_per_open_order,delivery_min
+items,1.0000,0.0033,0.0080,0.1105
+distance_km,0.0033,1.0000,0.0058,0.1440
+riders_per_open_order,0.0080,0.0058,1.0000,-0.2075
+delivery_min,0.1105,0.1440,-0.2075,1.0000

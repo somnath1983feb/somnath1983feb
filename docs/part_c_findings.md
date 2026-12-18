@@ -1,0 +1,29 @@
+# Part C Findings & Operational Recommendation
+
+## (a) Recommended Priority Order for the Three Candidate Fixes
+Across `model_n` = `8734` clean orders (`model_r2` = `0.6790`), ranking the three candidate interventions strictly by total estimated minutes saved over the four-week period yields:
+1. `shorter_radius_0_5km`: `9028.5037` minutes saved (`coef_distance_km` `2.0674` × `0.5` km × `8734` orders = `1.0337` minutes saved per order)
+2. `evening_peak_capacity`: `7017.7456` minutes saved (`coef_evening_peak` `2.5454` × `2757` evening peak orders)
+3. `fruits_veg_picking`: `2960.5123` minutes saved (`coef_fruits_veg` `1.5656` × `1891` Fruits & Vegetables orders)
+
+**Recommended Operational Priority Order:**
+1. **Priority 1 — `evening_peak_capacity` (`7017.7456` minutes saved):** Evening orders (`2757` orders) have the lowest band-level on-time rate (`54.2256`%) and incur a regression penalty of `2.5454` minutes per order (`p_evening_peak` = `0.0000`), driving the network's two worst bottlenecks: `Andheri | Evening` (`8.2627`% on-time) and `Koramangala | Evening` (`30.5785`% on-time).
+2. **Priority 2 — `fruits_veg_picking` (`2960.5123` minutes saved):** `Fruits & Vegetables` (`1891` orders) is the lowest-performing category (`62.8239`% on-time vs. `81.8526`% for `Dairy & Bread`, a gap of `19.0287` percentage points, `81.8526 - 62.8239`) and adds `1.5656` minutes per order (`p_fruits_veg` = `0.0000`), compounding peak-hour slowdowns such as `Whitefield | Lunch` (`51.4986`% on-time).
+3. **Priority 3 — `shorter_radius_0_5km` (`9028.5037` minutes saved):** Reducing average trip length by `0.5` km saves `1.0337` minutes (`2.0674 × 0.5`) on every order (`p_distance_km` = `0.0000`).
+
+**Why Recommended Priority Differs from the Pure Minutes-Saved Ranking:**
+Although `shorter_radius_0_5km` ranks first on raw aggregate minutes (`9028.5037` vs. `7017.7456` for `evening_peak_capacity`, a difference of `2010.7581` minutes, `9028.5037 - 7017.7456`), its savings are spread thinly across all `8734` orders—including off-peak periods like `Morning` (`91.2226`% on-time) that already beat the 10-minute SLA—while shrinking delivery zones sacrifices order volume and requires opening new dark stores. Prioritizing `evening_peak_capacity` first and `fruits_veg_picking` second concentrates `2.5454` and `1.5656` minutes of relief directly onto the failing SLA segments without cutting customer coverage.
+
+## (b) Full Model vs. Final Model (Multicollinearity on Riders)
+In the 5-predictor full model (`full_model_r2` = `0.6792`), `riders_per_open_order` and `evening_peak` have a correlation of `corr_riders_evening_peak` = `-0.9607`, far exceeding the `0.70` multicollinearity threshold in magnitude (`|-0.9607| > 0.70`), whereas `items` and `distance_km` are virtually uncorrelated (`corr_items_distance` = `-0.0158`). Because `riders_per_open_order` drops sharply whenever `evening_peak` turns on, including both variables double-counts peak congestion and produces a positive, counterintuitive coefficient on riders (`full_model_coef_riders` = `0.2662`—implying more riders per open order slightly *increases* delivery time) while inflating `full_model_coef_evening_peak` to `2.7852` (vs. `2.5454` in the final model). Dropping `riders_per_open_order` is reasonable because rider-to-open-order ratio is an endogenous ratio driven by order surges rather than a direct operational lever, and removing it eliminates collinearity while reducing $R^2$ by only `0.0002` (`0.6792 - 0.6790`).
+
+## (c) Flagged Cluster Residual and Model Limits
+Computing `residual = delivery_min - prediction` across clusters flags `Andheri` (`clusters_flagged_residual_gt_0_5` = `Andheri`) as the only cluster above the `+0.5`-minute threshold, with `top_residual_cluster_mean` = `0.9345` minutes (exceeding `+0.5` by `0.4345` minutes, `0.9345 - 0.5000`). Even after controlling for `items` (`coef_items` = `0.3472`), `distance_km` (`2.0674`), `evening_peak` (`2.5454`), and `fruits_veg` (`1.5656`), actual deliveries in `Andheri` remain `0.9345` minutes slower on average than predicted, showing that the four-predictor model omits cluster-specific lurking variables such as severe local evening traffic congestion, dark-store staging bottlenecks, or high-rise gate/elevator delays in Andheri.
+
+## (d) Randomised A/B Experiment for the First Fix & Causality Caveat
+To validate `evening_peak_capacity` before a full rollout, we will run a cluster-time-stratified randomised A/B experiment over four weeks:
+* **Unit of Randomisation:** Evening-peak store-shifts (`19:00–22:59` daily store windows, stratified across high-bottleneck clusters such as `Andheri` and `Koramangala`), rather than individual orders, so added riders do not spill over into control orders.
+* **Control and Test Groups:** **Control** store-shifts operate with standard baseline evening rider staffing; **Test (Treatment)** store-shifts receive dedicated extra evening-peak rider capacity.
+* **Primary Metric:** Mean `delivery_min` (with `on_time_pct`, the share of orders delivered in `<= 10` minutes, tracked as the secondary SLA metric).
+* **Hypotheses and Significance Level:** At significance level $\alpha = 0.05$, the null hypothesis is $H_0: \mu_{\text{test}} \ge \mu_{\text{control}}$ (added evening-peak rider capacity does not reduce mean delivery time) and the one-tailed alternative hypothesis is $H_1: \mu_{\text{test}} < \mu_{\text{control}}$ (added evening-peak rider capacity reduces mean delivery time).
+* **Caveat (Correlation Is Not Causation):** Because `coef_evening_peak` (`2.5454` minutes) comes from observational regression rather than a controlled experiment, `evening_peak` bundles rider shortages together with non-rider evening delays (such as road congestion, store packing queues, and elevator wait times), so adding riders alone may recover less than the full `2.5454` minutes per order.
