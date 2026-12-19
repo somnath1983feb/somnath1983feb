@@ -1,4 +1,4 @@
-# KPI Tree — On-Time Delivery Rate
+# KPI Tree — On-Time Delivery Rate Calculated
 
 * **North Star:** `on_time_pct` (`delivery_min <= 10`, expressed as percentage) = **77.9025%** | **Owner:** Head of Last-Mile Operations
   * **Influencing Metrics**
